@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One crossing</title>
+<meta name="claude:search" content="A 3D survival sailing game. Each day brings one new sea, the same for everyone, and one attempt that counts. Players steer a small wooden sailing boat through big waves, rocks and ice, pick up cargo, and choose at each of three harbours whether to stop or risk it all. Friends' wrecks appear in the sea through shared links. Filmed-looking ocean under photographed skies, with gusts, squalls, shipwrecks and a whale; panels are styled like a nautical chart. Playable on phone and desktop.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cabin:wght@500;600;700&family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital@1&display=swap">
+<style>
+/* Admiralty chart: white paper, shallow-water blue, buff land, magenta annotations, italic for water */
+:root{color-scheme:light;--paper:#fbfaf5;--shoal:#cde5f0;--land:#f2dfa8;--ink:#15242e;--soft:#46596a;--mag:#a8125c;
+--sans:Cabin,"Gill Sans",Calibri,sans-serif;--disp:"Libre Caslon Display",Georgia,serif;--water:"Libre Caslon Text",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#1b3346;color:var(--ink);font:500 16px/1.5 var(--sans);overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:48px;padding:10px 20px;border:0;border-radius:6px;background:var(--mag);color:#fff;font-weight:700;font-size:17px}
+button:hover{background:#8b0d4b}
+button.alt{background:var(--shoal);color:var(--ink)}button.alt:hover{background:#b5d6e6}
+button.txt{background:none;color:var(--ink);text-decoration:underline;text-underline-offset:4px;padding-inline:8px}
+:focus-visible{outline:3px solid var(--mag);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="The sea"></canvas>
+<style>#fade{position:fixed;inset:0;background:#0a141b;opacity:0;pointer-events:none;transition:opacity .3s;z-index:1}#fade.on{opacity:1}#title{z-index:1}</style>
+<div id="fade" class="on"></div>
+
+<style>
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;
+padding:max(26px,env(safe-area-inset-top)) max(5vw,20px) max(22px,env(safe-area-inset-bottom));color:#fff}
+#title>*{pointer-events:auto}
+#title::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#0a1a2699,transparent 34%,transparent 52%,#0a1a26cc)}
+#title>div{position:relative}
+#title h1{font:400 clamp(52px,11vw,104px)/.95 var(--disp);margin:0;letter-spacing:-.01em}
+#title .day{max-width:30ch;text-wrap:balance;font:italic 400 clamp(17px,2.4vw,22px)/1.4 var(--water);margin:10px 0 0}
+#foot{display:grid;gap:14px;max-width:560px}
+#foot p{margin:0;font-size:17px;max-width:44ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#title .txt{color:#fff}
+#friend{background:var(--mag);color:#fff;padding:10px 14px;border-radius:6px;justify-self:start}
+claude-share{--claude-color:#fff;--claude-background:transparent;--claude-height:48px;--claude-font-family:Cabin,sans-serif}
+#go{font-size:19px;padding:13px 26px}
+</style>
+<section id="title">
+  <div>
+    <h1>One Crossing</h1>
+    <p class="day" id="dayline">A new sea every day. One attempt that counts.</p>
+  </div>
+  <div id="foot">
+    <p id="friend" hidden></p>
+    <p id="blurb">Carry your cargo from harbour to harbour. Turn your bow into the big waves, because one from the side will roll you over. Ease the sail before it hits.</p>
+    <div class="row">
+      <button id="go" disabled>Loading</button>
+      <button id="prac" class="alt" hidden>Practice seas</button>
+      <button id="locker" class="txt" hidden>Sails</button>
+      <claude-share></claude-share>
+    </div>
+  </div>
+</section>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 6px #0009}
+#strip{position:absolute;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));width:min(560px,calc(100vw - 36px));height:26px}
+#strip i{position:absolute;left:0;right:0;top:12px;height:3px;background:#ffffff66;border-radius:2px}
+#strip b,#strip s,#strip em{position:absolute;top:13px;transform:translate(-50%,-50%)}
+#strip b{width:20px;height:20px;border-radius:50%;background:var(--paper);color:var(--ink);font:700 13px/20px var(--sans);text-align:center;text-shadow:none}
+#strip b.done{background:var(--land)}
+#strip s{width:3px;height:14px;background:#ff6fb2;border-radius:2px}
+#strip em{width:0;height:0;border:8px solid transparent;border-left:14px solid #fff;border-right:0;filter:drop-shadow(0 1px 3px #000a)}
+#squall{position:absolute;left:0;top:7px;height:13px;background:#0b141c;border-radius:3px;opacity:.85}
+#stats{position:absolute;left:max(18px,env(safe-area-inset-left));top:calc(max(14px,env(safe-area-inset-top)) + 36px)}
+#stats strong{font:400 40px/1 var(--disp);display:block}
+#stats span{font-size:15px;font-weight:600}
+#bilge{margin-top:10px;width:132px}
+#bilge div{height:9px;border-radius:5px;background:#ffffff40;overflow:hidden;margin-top:3px}
+#bilge u{display:block;height:100%;width:0;background:#8fd3f0;text-decoration:none}
+#bilge.bad u{background:#ff5f9f}
+#hint{position:absolute;left:50%;transform:translateX(-50%);top:21%;width:min(90vw,520px);text-align:center;font:italic 400 clamp(19px,3.4vw,26px)/1.3 var(--water);opacity:0;transition:opacity .3s}
+#hint.on{opacity:1}
+#arrow{position:absolute;left:50%;top:56%;width:0;height:0;opacity:0;transition:opacity .25s}
+#arrow svg{position:absolute;left:-34px;top:-172px;width:68px;height:52px;overflow:visible;filter:drop-shadow(0 2px 5px #0008)}
+#arrow path{fill:#ff4f9d;stroke:#fff;stroke-width:3;stroke-linejoin:round}#arrow.ok path{fill:#fff}
+#sail{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom));width:104px;height:104px;border-radius:50%;pointer-events:auto;touch-action:none;
+background:#fbfaf5e6;color:var(--ink);font-size:16px;line-height:1.1;padding:0;text-shadow:none}
+#sail:hover{background:#fbfaf5e6}
+#sail.on{background:var(--mag);color:#fff}
+#keys{position:absolute;left:0;right:0;bottom:22px;text-align:center;font-size:15px;font-weight:600;opacity:.9}
+@media (any-pointer:coarse){#keys{display:none}}@media not all and (any-pointer:coarse){#sail{display:none}}
+#mute{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(14px,env(safe-area-inset-top)) + 32px);background:none;color:#fff;font-size:15px;font-weight:600;padding:8px 10px;text-shadow:0 1px 6px #0009;z-index:3}
+#mute:hover{background:#0003}
+</style>
+<section id="hud" hidden>
+  <div id="strip"><i></i><div id="squall"></div><span id="marks"></span><em id="me"></em></div>
+  <div id="stats"><strong id="cargo">0</strong><span>cargo aboard</span>
+    <div id="bilge"><span id="bl">Water in the boat</span><div><u id="wat"></u></div></div></div>
+  <div id="hint" role="status"></div>
+  <div id="arrow"><svg viewBox="0 0 68 52" aria-hidden="true"><path d="M34 3 64 46 34 35 4 46Z"/></svg></div>
+  <div id="keys">← → steer &nbsp;·&nbsp; hold Space for more sail</div>
+  <button id="sail">Hold<br>for sail</button>
+</section>
+<button id="mute" hidden>Sound on</button>
+
+<style>
+#sheet{position:fixed;inset:0;display:flex;align-items:center;padding:16px max(5vw,16px);z-index:2;background:#0a1a2640}
+#card{background:var(--paper);width:min(440px,100%);max-height:calc(100% - 8px);overflow:auto;border-radius:10px;touch-action:pan-y;box-shadow:0 18px 60px #0007}
+#card header{background:var(--shoal);padding:22px 24px 18px}
+#card h2{text-wrap:balance;font:400 36px/1.05 var(--disp);margin:0}
+#card header p{font:italic 400 16px/1.4 var(--water);margin:8px 0 0}
+#card .in{padding:18px 24px 24px;display:grid;gap:14px}
+#card .in p{margin:0}
+#card .big{font:400 64px/1 var(--disp)}
+#card .big small{font:600 16px/1.2 var(--sans);display:block;margin-top:4px;color:var(--soft)}
+#card button{width:100%}
+#card label{font-weight:700;display:grid;gap:5px}
+#card input{height:48px;border:2px solid var(--ink);border-radius:6px;background:#fff;padding:0 12px;font-size:17px;user-select:text;-webkit-user-select:text}
+.list{display:grid;gap:8px}
+#card .list button{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 12px;text-align:left;background:none;color:var(--ink);border:2px solid #15242e26;padding:9px 12px;align-items:center}
+#card .list button:hover:not(:disabled){border-color:var(--ink)}
+#card .list button[aria-pressed=true]{border-color:var(--mag)}
+#card .list button:disabled{opacity:.55;cursor:default}
+.list i{width:44px;height:44px;border-radius:5px;grid-row:span 2}
+.list span{font-weight:500;font-size:15px;line-height:1.25;color:var(--soft)}
+#msg{font-size:14px;color:var(--soft);white-space:pre-wrap;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+@media(max-width:640px){#sheet{align-items:flex-end;padding:12px 12px max(12px,env(safe-area-inset-bottom))}#card .big{font-size:52px}#card h2{text-wrap:balance;font-size:31px}}
+</style>
+<section id="sheet" hidden><div id="card" role="dialog" aria-modal="true"></div></section>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import('./world.js').then(()=>import('./game.js')).catch(e=>{console.error(e);document.getElementById('go').textContent='Could not load';document.getElementById('blurb').textContent='Part of the game did not load. Check your connection and open the page again.'});
+</script>
+</body>
+</html>
