@@ -14,7 +14,15 @@ Then open the address it prints.
 
 ## Put it online
 
-It is a static site with no build step. On Vercel, import this repository, choose "Other" as the framework, and leave the build command and output folder empty.
+On Vercel, import this repository, choose "Other" as the framework, and leave the build settings empty. Every push to `main` updates the live site.
+
+### Switch on accounts
+
+1. In the Vercel project, open **Storage**, create a **Neon** Postgres database and connect it to this project. That adds `DATABASE_URL`.
+2. Redeploy. The tables are created on the first visit.
+3. Optional: set `ADMIN_NAME` to your own sailor name, after you have created that sailor. It adds a help desk to your account screen, where you can make reset codes and remove sailors.
+
+Without a database the game still works, and the sign-in and leaderboard buttons stay hidden.
 
 ## Controls
 
@@ -27,6 +35,10 @@ It is a static site with no build step. On Vercel, import this repository, choos
 ## Files
 
 - `index.html`: the page, menus and styles
+- `course.js`: the seas and daily courses, read by both the game and the server
+- `account.js`: sign-in, recovery, friends and leaderboard screens
+- `api/`: the server. `_lib/service.js` holds every rule
+- `banner.jpg`: the picture shown when the link is shared
 - `game.js`: rules, waves the boat rides on, daily courses, scoring, sound and sharing
 - `world.js`: sky, water, light, models and camera effects
 - `m/`: textures, skies and 3D models
@@ -35,9 +47,14 @@ three.js 0.170.0 loads from jsDelivr, and the fonts load from Google Fonts.
 
 ## Good to know
 
-- Scores, sails and friends' wrecks are saved only in each player's browser. There are no accounts or leaderboard yet.
-- Players' scores are not checked by a server, so they can be faked.
-- On its own website, shared links use that website's address. `HOME` in `game.js` is used only on claude.ai and localhost.
+- Passwords and secret answers are stored only as salted scrypt hashes, so nobody can read them back, including the owner. A lost password is replaced, never revealed.
+- The server refuses impossible results (too fast, too much cargo, a second attempt). It does not replay the whole run, so a skilled cheat could still fake a believable one.
+- Guests' progress stays in their browser. Creating a sailor brings their cargo along.
+- The link banner uses the full web address. If the site moves, change it in the `og:` and `twitter:` tags in `index.html`.
+
+## Tests
+
+`npm install`, then `npm test`. They run the server against a real Postgres engine in memory.
 
 ## Credits
 

@@ -1,28 +1,19 @@
 import * as G3 from './world.js';
-import {$,clamp,lerp,smooth,PI,calm,touch,rngOf,WL,U,renderer,scene,cam,setLook,setWake,burst,moveSpray,rain,boat,man,rig,tiller,main,jib,bend,lampG,lampLook,sailC,rock,oldShip,smallWreck,buoy,item,island,whale,world,film,render,pace,setO,dome,WK} from './world.js';
+import {$,clamp,lerp,smooth,PI,calm,touch,WL,U,renderer,scene,cam,setLook,setWake,burst,moveSpray,rain,boat,man,rig,tiller,main,jib,bend,lampG,lampLook,sailC,rock,oldShip,smallWreck,buoy,item,island,whale,world,film,render,pace,setO,dome,WK} from './world.js';
+import {rngOf,SEAS,LEGS,PAY,WORD,today,seaOf,nameOf,SAILS,layout} from './course.js';
+import {net,boot,begin,record,others,hoist,account,board} from './account.js';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const HOME='https://claude.ai/artifact/1r8SPJycpiqrSMmQ142pqe'; // public address used in shared links
 /* ---------- saved on this device ---------- */
 const KEY='one-crossing-1';
-let save={bank:0,days:{},wrecks:[],friends:[],name:'',sail:0,mute:false,seen:false};
-try{Object.assign(save,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
-const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
+const blank=()=>({bank:0,days:{},wrecks:[],friends:[],name:'',sail:0,mute:false,seen:false,pending:[]});
+let save=blank(),slot=KEY; // guests and each sailor keep separate progress on a shared phone
+function useSave(who){slot=who?KEY+':'+who:KEY;const was=save;save=blank();try{Object.assign(save,JSON.parse(localStorage.getItem(slot)||'{}'))}catch(e){}if(who&&!localStorageHas(slot))save.mute=was.mute}
+const localStorageHas=k=>{try{return !!localStorage.getItem(k)}catch(e){return false}};
+useSave('');
+const keep=()=>{try{localStorage.setItem(slot,JSON.stringify(save))}catch(e){}};
 
 
-/* ---------- the seas ---------- u: where the sun sits in the photo; lo/hi: grade near the horizon and overhead */
-const SEAS=[
-{name:'Golden swell',line:'Long evening rollers, straight into the sun.',sw:['#4b6d96','#e9a25f','#1c4a4c','#0a2229'],sky:'gold',u:.6072,el:7.8,az:15,lo:[1.4,.86,.52],hi:[.86,.84,1.08],ex:.62,sat:1.2,con:1.2,sun:[7,3.3,1.25],li:1.1,deep:[.004,.014,.018],scat:[.018,.062,.046],fog:.0015,amp:1,rough:.85,big:.96,film:1.25,lamp:.25,gust:1},
-{name:'Night storm',line:'Rain, thunder and very steep water.',sw:['#0d1722','#33475a','#12262f','#060d12'],sky:'storm',u:.4685,el:34,az:-24,lo:[.52,.7,.92],hi:[.34,.48,.70],ex:.115,sat:.8,con:1.75,sun:[.05,.075,.11],li:1.4,deep:[.004,.013,.018],scat:[.02,.075,.08],fog:.0042,amp:1.42,rough:1.35,big:1.08,film:3.9,lamp:1.5,rain:1,bolt:1,gust:1.35},
-{name:'Fog bank',line:'You will hear the rocks before you see them.',sw:['#8d9aa3','#c9c6bf','#41565a','#1f2f33'],sky:'fog',u:.5989,el:9,az:20,lo:[1.02,.98,.94],hi:[.9,.97,1.05],ex:.72,sat:.75,con:.95,sun:[1.1,.92,.72],li:1,deep:[.010,.026,.030],scat:[.035,.09,.09],fog:.0098,amp:.85,rough:.6,big:.9,film:1.1,lamp:.9,rocks:1.5,gust:.8},
-{name:'Ice field',line:'Quiet water, hard white edges.',sw:['#2f5f9c','#d5e3ea','#2a6f7e','#0a2a38'],sky:'ice',u:.6379,el:12.7,az:-25,lo:[1.02,1,1],hi:[.82,.95,1.12],ex:.55,sat:1,con:1.15,sun:[6.5,5.6,4.6],li:1.05,deep:[.003,.016,.026],scat:[.012,.066,.078],fog:.0019,amp:.66,rough:.62,big:.9,film:1.05,lamp:.12,ice:1,rocks:1.6,gust:.9},
-{name:'Moonlit run',line:'A clear night and a bright road of light.',sw:['#0a1226','#2b4263','#10243a','#040a14'],sky:'moon',u:.5989,el:17.1,az:11,lo:[.55,.72,1.05],hi:[.40,.56,1.0],ex:.055,sat:.9,con:1.55,sun:[.26,.33,.46],li:1.5,deep:[.003,.010,.019],scat:[.012,.05,.07],fog:.0021,amp:1.1,rough:.9,big:1,film:2.1,lamp:1.35,gust:1},
-{name:'Whale water',line:'Blue trade wind. Something large is feeding here.',sw:['#2a63ad','#bcd6ea','#1f7f94','#08344a'],sky:'blue',u:.595,el:47.9,az:34,lo:[1,1,1],hi:[.86,.97,1.12],ex:.6,sat:1.12,con:1.1,sun:[2.7,2.5,2.2],li:2.2,deep:[.002,.015,.034],scat:[.007,.062,.082],fog:.0015,amp:1.15,rough:1.05,big:1,film:1.0,lamp:0,whale:1,gust:1.1}];
-const LEGS=[400,820,1280], PAY=[1,2,3], WORD=['','','double','triple'];
-const EPOCH=new Date(2026,11,23);
-const today=()=>{const d=new Date;return Math.max(1,Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-EPOCH)/864e5)+1)};
-const seaOf=k=>k[0]==='p'?(+k.slice(1))%6:(+k-1)%6;
-const nameOf=k=>k[0]==='p'?SEAS[seaOf(k)].name:'Crossing '+k+', '+SEAS[seaOf(k)].name;
-const SAILS=[['Tan bark','#8a4a34',0],['Harbour white','#ded7c4',300],['Signal yellow','#c98d12',900],['Deep teal','#17595c',1800],['Black flag','#1d1f24',3200],['Magenta','#96124c',5000]];
 const paintSail=()=>sailC.value.set(SAILS[save.sail][1]);
 
 /* ---------- the same waves, worked out here so the boat rides what you see ---------- */
@@ -35,27 +26,16 @@ function heightAt(x,z,t){let a=x,b=z;for(let i=0;i<4;i++){disp(a,b,t,_d);a=x-_d.
 
 /* ---------- a course ---------- */
 let course={rocks:[],items:[],waves:[],wrecks:[],isles:[],gusts:[],buoys:[]};
-function layout(key){ // same key, same sea, everywhere
-  const S=SEAS[seaOf(key)],n=key[0]==='p'?900+ +key.slice(1):+key,r=rngOf(n*7919+13),C={rocks:[],items:[],waves:[],wrecks:[],isles:[],gusts:[],buoys:[]};let px=0;
-  for(let i=0;i<2;i++)C.wrecks.push({ship:1,p:250+i*430+r()*230,x:(r()<.5?-1:1)*(16+r()*14)-6,rot:r()*6});
-  LEGS.forEach((end,l)=>{const a=l?LEGS[l-1]:0;
-    C.isles.push({p:end-4,x:88,n:l+1});C.buoys.push({p:end-14,x:34},{p:end-14,x:-14});for(let p=a+90;p<end-60;p+=130)C.buoys.push({p,x:42},{p:p+65,x:-66});
-    for(let p=a+(l?55:70);p<end-30;p+=40+r()*10){const nx=clamp(px+(r()-.5)*56,-38,30);for(let i=0;i<4;i++){const t=i/4;C.items.push({x:lerp(px,nx,t*t*(3-2*t)),p:p+i*8,v:10})}px=nx;
-      if(r()<.32+.14*l){const s=r()<.5?-1:1;C.items.push({x:clamp(px+s*(15+r()*9),-52,33),p:p+30,v:30})}}
-    C.items=C.items.filter(q=>!C.wrecks.some(w=>Math.hypot(w.p-q.p,w.x-q.x)<7));
-    const k=Math.round((3+l*2)*(S.rocks||1));for(let i=0,g=0;i<k&&g<200;g++){const R=2+r()*(2.2+l*.6)*(S.ice?1.35:1),p=a+80+r()*(end-a-135),x=-58+r()*98;if(C.items.some(q=>Math.abs(q.p-p)<R+7&&Math.abs(q.x-x)<R+6)||C.rocks.some(q=>Math.hypot(q.p-p,q.x-x)<R+q.r+10)||C.wrecks.some(q=>Math.hypot(q.p-p,q.x-x)<R+14))continue;C.rocks.push({x,p,r:R,s:r()*20});i++}
-    const m=[4,5,6][l],gap=(end-a-85)/m;for(let i=0;i<m;i++){const s=r()<.5?-1:1,p=a+(l?18:26)+i*gap+r()*gap*.3,w={p,a:s*(.2+r()*(.5+.3*l)),A:([2.7,3.9,4.9][l]+r()*[.6,.8,1.1][l])*S.big,whale:S.whale&&i%2==1};C.waves.push(w);
-      if(l&&r()<.3+.2*l&&!w.whale)C.waves.push({p:p+20+r()*6,a:-s*(.15+r()*.45),A:w.A*(.82+r()*.3),second:1}); // a second wave right behind, from the other side
-      if((l||i>1)&&r()<.45+.18*l)C.gusts.push({p:p+gap*(.5+r()*.18),s:([.5,.8,.96][l]+r()*.12)*(S.gust||1)})}});
-  C.waves.sort((a,b)=>a.p-b.p);return C}
 let S0=SEAS[0];
 function setSea(key){S0=SEAS[seaOf(key)];ampNow=S0.amp;U.uRough.value=S0.rough;rain.material.uniforms.uRa.value=S0.rain||0;lampLook(S0.lamp);paintSail();return setLook(S0)}
-function build(key){
+let built='';const sig=()=>key+JSON.stringify([save.wrecks,save.friends].map(l=>l.filter(w=>w.k===key)));
+function build(key){built=sig();
   world.traverse(o=>{if(o.isMesh&&o.geometry.userData.own)o.geometry.dispose()});world.clear();course=layout(key);const S=SEAS[seaOf(key)];
   const ships=['The Marigold','Second Chance','Patience','The Heron','Good Intent','Little Wren','Providence'],r=rngOf(seaOf(key)*31+5);
   for(const w of course.wrecks)w.name=ships.splice(r()*ships.length|0,1)[0];
   for(const w of save.wrecks.filter(w=>w.k===key).slice(-3))course.wrecks.push({name:'You, '+w.c+' lost',p:w.p,x:w.x,mine:1});
-  for(const w of save.friends.filter(w=>w.k===key))course.wrecks.push({name:w.n,p:w.p,x:w.x,friend:1});
+  for(const w of save.friends.filter(w=>w.k===key).slice(-4))course.wrecks.push({name:w.n,p:w.p,x:w.x,friend:1});
+  for(const w of net.sea[key]||[])if(!course.wrecks.some(q=>q.friend&&q.name.toLowerCase()===w.name.toLowerCase()))course.wrecks.push({name:w.name,p:clamp(w.p,20,LEGS[2]-6),x:clamp(w.x,-60,36),friend:w.friend?1:0,sailor:1});
   for(const q of course.rocks){q.o=rock(q.r,q.s,S.ice);q.o.position.set(q.x,S.ice?q.r*.05:0,-q.p);world.add(q.o)}
   for(const q of course.items){q.o=item(q.v);q.got=false;q.r=Math.random()*6;world.add(q.o)}
   for(const q of course.wrecks){q.o=q.ship?oldShip(q.name):smallWreck(q.name,q.friend);q.got=false;q.r=q.rot??q.p*1.3;world.add(q.o);if(q.ship)course.rocks.push({x:q.x,p:q.p,r:3,ship:1})}
@@ -86,10 +66,13 @@ const prog=()=>-B.z, load=()=>Math.min(1,cargo/450);
 const LG=boat.children.filter(o=>!o.visible);
 
 function reset(){Object.assign(B,{x:0,z:0,y:0,vy:0,h:0,sp:5,ph:0,pv:0,pit:0,rud:0,sail:0});rogues.length=0;trail=[];runT=water=cargo=leg=nextWave=dark=gustF=glance=wet=bail=0;squall=-150;taught={};wh=gust=null;whale.visible=false;U.uGust.value.w=0;LG.forEach(c=>c.visible=false);inp.l=inp.r=inp.sail=inp.drag=0;inp.ptr=null;$('sail').classList.remove('on')}
-async function start(k,count){key=k;scored=count;assist=!save.seen;audio();AC&&AC.resume();document.activeElement?.blur();$('fade').classList.add('on');await new Promise(r=>setTimeout(r,window.HOLD?0:320));
+let starting=false;
+async function start(k,count){if(starting)return;starting=true;try{await sail(k,count)}finally{starting=false}}
+async function sail(k,count){let why='';audio();AC&&AC.resume();document.activeElement?.blur();$('fade').classList.add('on');await new Promise(r=>setTimeout(r,window.HOLD?0:320));
+  if(count&&net.who){why=await begin(+k);if(why)count=false}if(k[0]!=='p')await others(k);key=k;scored=count;assist=!save.seen;
   await setSea(k);build(k);reset();mode='sail';camY=0;$('title').hidden=true;$('sheet').hidden=true;$('hud').hidden=false;$('mute').hidden=false;$('cargo').textContent=0;last=0;$('fade').classList.remove('on');
   $('marks').innerHTML=LEGS.map((l,i)=>`<b id="h${i}" style="left:${l/LEGS[2]*100}%">${i+1}</b>`).join('')+course.wrecks.map(w=>w.friend||w.mine?`<s style="left:${clamp(w.p/LEGS[2]*100,0,99)}%"></s>`:'').join('');
-  bell();const f=course.wrecks.filter(w=>w.friend);say(f.length?f[0].name+' went down out here':SEAS[seaOf(k)].name,3)}
+  bell();const f=course.wrecks.filter(w=>w.friend);say(why||(f.length?f[0].name+' went down out here':SEAS[seaOf(k)].name),why?4:3)}
 function spawnRogue(w,dist=150){const r={a:0,A:w.A,w:9.5+w.A*.62,L:80,c:13,age:0,hit:false},f=w.a;r.dx=-Math.sin(f);r.dz=Math.cos(f);r.s=r.dx*B.x+r.dz*B.z-dist;r.lc=-r.dz*B.x+r.dx*B.z;if(rogues.length>2)rogues.shift();rogues.push(r);return r}
 function breach(side){wh={t:0,x:B.x+Math.sin(B.h)*56+side*22,z:B.z-Math.cos(B.h)*56,s:side};whale.visible=true;say('Whale!',1.8)}
 
@@ -144,7 +127,7 @@ function rules(dt,h){
   bail=!inp.sail&&water>.02?1:0;if(bail)water-=dt*.036; // hands are free to bail only when the sail is loose
   const sp=[6.6,7.0,7.35][leg];squall+=sp*dt;if(squall<p-165)squall=p-165;const gap=p-squall;dark+=(smooth(75,0,gap)-dark)*dt*2;U.uDark.value=dark;if(gap<70&&!taught.sq){taught.sq=1;say('The squall is catching you. More sail!',3)}if(gap<8)water+=dt*.13;
   for(const q of course.items)if(!q.got&&Math.abs(q.p-p)<4&&Math.hypot(q.x-B.x,q.p-p)<3.1){q.got=true;q.o.visible=false;cargo+=q.v;const k=cargo/10%5|0;tone([523,587,659,784,880][k],.3,.10,'triangle');boom2(900,.12,.25);burst(q.x,h+.4,-q.p,10,3,.6,.8);LG.forEach((c,i)=>c.visible=cargo>=[10,50,100,180,270,370][i]);pop()}
-  for(const q of course.wrecks)if(!q.got&&Math.hypot(q.x-B.x,q.p-p)<(q.ship?12:9.5)){q.got=true;cargo+=40;pop();tone(392,.5,.12,'triangle');tone(587,.6,.1,'triangle',.12);say(q.mine?'You salvaged 40 from your own wreck':'Salvaged 40 from '+q.name,2.4)}
+  for(const q of course.wrecks)if(!q.got&&Math.hypot(q.x-B.x,q.p-p)<(q.ship?12:9.5)){q.got=true;const v=q.ship?40:10;cargo+=v;pop();tone(392,.5,.12,'triangle');tone(587,.6,.1,'triangle',.12);say(q.mine?`You salvaged ${v} from your own wreck`:`Salvaged ${v} from ${q.name}`,2.4)}
   for(const q of course.rocks){const d=Math.hypot(q.x-B.x,q.p-p),m=q.r+1.25;if(d<m){const nx=(B.x-q.x)/d,nz=(B.z+q.p)/d;B.x=q.x+nx*(m+.4);B.z=-q.p+nz*(m+.4);if(!q.t||T-q.t>.7){q.t=T;water+=.32;B.sp*=.3;B.pv+=nx*2;shake=.6;boom2(300,.7,.9);tone(90,.3,.3,'square');burst(B.x,h+.5,B.z,50,5.5,1.6,1.8);wet=1;say(q.ship?'You hit the wreck':S0.ice?'You hit the ice':'You hit a rock',1.6)}}}
   water=clamp(water,0,1);
   if(roll>1.22||water>=1){lose(roll>1.22?(gustF>.35?'A gust laid you flat':'A wave rolled you over'):'The boat filled with water');return}
@@ -162,7 +145,8 @@ function until(){const d=new Date,m=new Date(d.getFullYear(),d.getMonth(),d.getD
 function finish(safe){
   mode='done';const n=leg+1,score=safe?cargo*PAY[leg]:0,p=safe?LEGS[leg]:sinkInfo.p,left=Math.max(1,LEGS[leg]-p);
   if(safe){save.bank+=score}else{save.wrecks.push({k:key,p,x:sinkInfo.x,c:cargo});save.wrecks=save.wrecks.slice(-60)}
-  if(scored)save.days[key]={safe,score,n,p,cargo,left};save.seen=true;keep();
+  if(scored)save.days[key]={safe,score,n,p,cargo,left,x:sinkInfo?.x||0};save.seen=true;keep();
+  const sent=record({key,scored,safe,n,p,x:safe?0:clamp(sinkInfo.x,-90,90),cargo,score});
   const X=clamp(Math.round((sinkInfo?.x||0)+200),0,400);
   const slug=()=>{const w=(save.name||'friend').toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,12)||'friend';return safe?`home-${key}-${n}-${score}-${w}`:`wreck-${key}-${p}-${X}-${cargo}-${w}`};
   const text=()=>`One Crossing${key[0]==='p'?'':' '+key} (${SEAS[seaOf(key)].name})\n${safe?`Safe in Harbour ${n} with ${score}. Beat that.`:`Sank ${left} m from Harbour ${n} and lost ${cargo} cargo. My wreck is out there.`}\n${home()}#${slug()}`;
@@ -170,12 +154,13 @@ function finish(safe){
   sheet(`<header><h2>${safe?`Safe in Harbour ${n}`:`Lost ${left} m from Harbour&nbsp;${n}`}</h2><p>${esc(nameOf(key))}${scored?'':', practice'}</p></header><div class="in">
   <div class="big">${safe?score:cargo}<small>${safe?(n>1?`${cargo} cargo, paid ${WORD[n]}`:'cargo brought home'):'cargo went down with you. '+esc(sinkInfo.why)+'.'}</small></div>
   ${safe&&next?`<p>${next[2]-save.bank} more to earn the ${next[0].toLowerCase()} sail.</p>`:''}
-  <label>${safe?'Name on your challenge':'Name on your wreck'}<input id="nm" maxlength="12" autocomplete="off" placeholder="Your name" value="${esc(save.name)}"></label>
+  ${net.who?(scored?'<p id="rk">Writing it in the harbour book…</p>':''):`<label>${safe?'Name on your challenge':'Name on your wreck'}<input id="nm" maxlength="12" autocomplete="off" placeholder="Your name" value="${esc(save.name)}"></label>`}
   <button id="share">${safe?'Copy a challenge for friends':'Copy a link to your wreck'}</button><div id="msg" hidden></div>
-  <button id="again" class="alt">${scored?'Practise this sea again':'Try again'}</button><button id="shore" class="txt">Back to shore</button>
+  <button id="again" class="alt">${scored?'Practise this sea again':'Try again'}</button>${net.on?`<button id="bd" class="alt">${net.who?'Leaderboard':'Create a sailor to save this'}</button>`:''}<button id="shore" class="txt">Back to shore</button>
   ${scored?`<p>The next sea opens in ${until()}.</p>`:''}</div>`,{
-   async share(b){save.name=$('nm').value.trim().slice(0,12);keep();const t=text(),m=$('msg');try{await navigator.clipboard.writeText(t);b.textContent='Copied. Paste it to a friend'}catch(e){b.textContent='Select and copy this'}m.hidden=false;m.textContent=t},
-   again(){start(key,false)},shore(){shore()}})}
+   async share(b){if($('nm')){save.name=$('nm').value.trim().slice(0,12);keep()}const t=text(),m=$('msg');try{await navigator.clipboard.writeText(t);b.textContent='Copied. Paste it to a friend'}catch(e){b.textContent='Select and copy this'}m.hidden=false;m.textContent=t},
+   again(){start(key,false)},async bd(){await shore();net.who?board():account('new')},shore(){shore()}});
+  sent.then(r=>{const e=$('rk');if(e)e.textContent=r?.rank?`You are number ${r.rank} of ${r.of} today.`:r?.waiting?'No connection. Your result is saved here and will be sent when you are back online.':'This result was not counted.'})}
 const home=()=>/claude|localhost|127\.0/.test(location.hostname)&&HOME[0]==='h'?HOME:location.href.split('#')[0];
 let sheetAt=0;
 function sheet(html,acts){const c=$('card');c.innerHTML=html;c.scrollTop=0;$('sheet').hidden=false;sheetAt=performance.now();inp.l=inp.r=inp.sail=inp.drag=0;inp.ptr=null;$('sail').classList.remove('on');
@@ -191,9 +176,14 @@ function titleText(){const t=''+today(),d=save.days[t],S=SEAS[seaOf(key)],g=$('g
   $('dayline').textContent=key===t?`Today is crossing ${t}: ${S.name}. ${S.line}`:`${nameOf(key)}. ${S.line}`;g.disabled=false;
   const live=key===t&&!d;g.textContent=live?"Sail today's sea":key===t?'Practise this sea again':'Sail this sea';g.onclick=()=>start(key,live);
   $('blurb').textContent=d&&key===t?`${d.safe?`You reached Harbour ${d.n} today with ${d.score}.`:`You sank ${d.left} m from Harbour ${d.n} today.`} The next sea opens in ${until()}.`:'Carry your cargo from harbour to harbour. Turn your bow into the big waves, because one from the side will roll you over. Ease the sail before it hits.'+(live?' Your first run today is the one that counts.':'');
-  $('prac').hidden=$('locker').hidden=false}
+  $('prac').hidden=$('locker').hidden=false;$('brd').hidden=$('acct').hidden=!net.on;$('acct').textContent=net.who?net.who.name:'Sign in'}
 $('prac').onclick=()=>{sheet(`<header><h2>Practice seas</h2><p>Sail these as often as you like.</p></header><div class="in"><div class="list">${SEAS.map((s,i)=>`<button id="s${i}"><i style="background:linear-gradient(${s.sw[0]},${s.sw[1]} 58%,${s.sw[2]} 60%,${s.sw[3]})"></i>${s.name}<span>${s.line}</span></button>`).join('')}</div><button id="x" class="txt">Close</button></div>`,{...Object.fromEntries(SEAS.map((s,i)=>['s'+i,()=>start('p'+i,false)])),x(){$('sheet').hidden=true}})};
-$('locker').onclick=function lock(){sheet(`<header><h2>Sails</h2><p>${save.bank} cargo brought home so far.</p></header><div class="in"><div class="list">${SAILS.map((s,i)=>`<button id="s${i}" aria-pressed="${save.sail===i}" ${save.bank<s[2]?'disabled':''}><i style="background:${s[1]}"></i>${s[0]}<span>${save.sail===i?'On your boat':save.bank<s[2]?`Bring home ${s[2]}`:'Ready to hoist'}</span></button>`).join('')}</div><button id="x" class="txt">Close</button></div>`,{...Object.fromEntries(SAILS.map((s,i)=>['s'+i,()=>{save.sail=i;keep();paintSail();lock()}])),x(){$('sheet').hidden=true}})};
+$('locker').onclick=function lock(){sheet(`<header><h2>Sails</h2><p>${save.bank} cargo brought home so far.</p></header><div class="in"><div class="list">${SAILS.map((s,i)=>`<button id="s${i}" aria-pressed="${save.sail===i}" ${save.bank<s[2]?'disabled':''}><i style="background:${s[1]}"></i>${s[0]}<span>${save.sail===i?'On your boat':save.bank<s[2]?`Bring home ${s[2]}`:'Ready to hoist'}</span></button>`).join('')}</div><button id="x" class="txt">Close</button></div>`,{...Object.fromEntries(SAILS.map((s,i)=>['s'+i,()=>{save.sail=i;keep();hoist(i);paintSail();lock()}])),x(){$('sheet').hidden=true}})};
+
+$('brd').onclick=()=>board();$('acct').onclick=()=>account();
+const lent={save:()=>save,useSave,keep,sheet,today,nameOf,clearGuest(){save=blank();slot=KEY;keep()},drop(k){try{localStorage.removeItem(KEY+':'+k)}catch(e){}},
+  changed(){muteT();paintSail();if(mode==='title'&&window.HOLD_READY&&!starting){if(sig()!==built)build(key);titleText()}}};
+if(window.visualViewport)visualViewport.addEventListener('resize',()=>{$('sheet').style.height=visualViewport.height+'px'});
 
 /* ---------- controls ---------- */
 const playing=()=>mode==='sail'&&!paused;
@@ -252,7 +242,7 @@ function loop(now){requestAnimationFrame(loop);if(!window.HOLD_READY)return;cons
   present(run?dt:1e-4,run?dt:0);
   if(raw<.25){slow+=raw;if(++frames===50){pace(slow/50);frames=slow=0}}}
 setInterval(()=>{if(mode==='title'&&!fr&&$('sheet').hidden&&key!==''+today())shore()},2e4);
-readLink();friendKey();await setSea(key);build(key);
+boot(lent);readLink();friendKey();await setSea(key);build(key);
 window.oneCrossing={G3,renderer,get course(){return course},step,present,start,B,inp,layout,LEGS,rogues,get s(){return{mode,water,cargo,leg,squall,why:sinkInfo?.why,p:prog(),runT,gust:gustF,hasGust:!!gust&&gust.t>gust.eta-1.9}},go(){$('on')?.click()},scene};
 present(1/60);titleText();window.HOLD_READY=1;$('fade').classList.remove('on');
 if(!window.HOLD)requestAnimationFrame(loop);
